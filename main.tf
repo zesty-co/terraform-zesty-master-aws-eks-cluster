@@ -4,8 +4,34 @@ data "aws_caller_identity" "current" {}
 
 data "aws_region" "current" {}
 
+data "aws_organizations_organization" "current" {
+  count = var.enable_organization_trust && var.trusted_organization_id == "" ? 1 : 0
+}
+
 locals {
-  region = var.region != "" ? var.region : data.aws_region.current.region
+  region          = var.region != "" ? var.region : data.aws_region.current.region
+  organization_id = var.trusted_organization_id != "" ? var.trusted_organization_id : try(data.aws_organizations_organization.current[0].id, "")
+
+  organization_trust_statement = var.enable_organization_trust ? [
+    {
+      Sid    = "AllowOrganizationAssume"
+      Effect = "Allow"
+      Action = [
+        "sts:AssumeRole",
+        "sts:TagSession",
+      ]
+      Principal = {
+        AWS = "*"
+      }
+      Condition = {
+        StringEquals = {
+          "aws:PrincipalOrgID" = local.organization_id
+          "sts:ExternalId"     = random_uuid.zesty_external_id.result
+        }
+      }
+    }
+  ] : []
+
   values_content = [
     for p in zesty_account.result.account.products : p.values
     if p.name == "Kompass" && p.active == true
@@ -18,20 +44,23 @@ resource "aws_iam_role" "zesty_iam_role" {
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
-      {
-        Effect = "Allow"
-        Action = "sts:AssumeRole"
-        Principal = {
-          AWS = var.trusted_principal
-        }
-        Condition = {
-          StringEquals = {
-            "sts:ExternalId" = random_uuid.zesty_external_id.result
+    Statement = concat(
+      [
+        {
+          Effect = "Allow"
+          Action = "sts:AssumeRole"
+          Principal = {
+            AWS = var.trusted_principal
+          }
+          Condition = {
+            StringEquals = {
+              "sts:ExternalId" = random_uuid.zesty_external_id.result
+            }
           }
         }
-      }
-    ]
+      ],
+      local.organization_trust_statement
+    )
   })
 }
 
