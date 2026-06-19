@@ -89,3 +89,15 @@ variable "create_values_local_file" {
   type        = bool
   default     = true
 }
+
+variable "enable_organization_trust" {
+  description = "When true, adds a trust statement allowing any principal within the AWS Organization to assume the Zesty IAM role."
+  type        = bool
+  default     = false
+}
+
+variable "trusted_organization_id" {
+  description = "AWS Organization ID to use in the trust policy. When empty and enable_organization_trust is true, the ID is looked up automatically via the aws_organizations_organization data source."
+  type        = string
+  default     = ""
+}
